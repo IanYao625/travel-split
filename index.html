@@ -29,11 +29,10 @@
 body{
   font-family:'Noto Sans TC',sans-serif;margin:0;padding-bottom:100px;min-height:100vh;color:var(--text);
   background: linear-gradient(180deg,#87ceeb 0%,#b0e0ff 30%,#e8f4fd 60%,#f0f8ff 100%);
-  background-attachment:fixed;
 }
 /* 海浪裝飾 */
 body::before{
-  content:'';position:fixed;bottom:80px;left:0;right:0;height:120px;
+  content:'';position:fixed;bottom:80px;left:0;right:0;height:120px;transform:translateZ(0);
   background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1440 120'%3E%3Cpath fill='%2390caf9' fill-opacity='0.3' d='M0,60 C360,120 720,0 1080,60 C1260,90 1350,45 1440,60 L1440,120 L0,120 Z'/%3E%3Cpath fill='%2364b5f6' fill-opacity='0.2' d='M0,80 C240,40 480,100 720,70 C960,40 1200,90 1440,70 L1440,120 L0,120 Z'/%3E%3C/svg%3E") bottom/cover no-repeat;
   pointer-events:none;z-index:0;
 }
@@ -77,9 +76,9 @@ body::before{
 /* 輸入 */
 input,select,textarea{
   width:100%;padding:11px 14px;margin:5px 0;
-  border:1.5px solid var(--border);border-radius:14px;font-size:0.95rem;
+  border:1.5px solid var(--border);border-radius:14px;font-size:16px;
   font-family:'Noto Sans TC',sans-serif;background:rgba(240,248,255,0.6);
-  color:var(--text);transition:all 0.2s;
+  color:var(--text);transition:transform 0.15s,opacity 0.15s,background-color 0.15s,border-color 0.15s;
 }
 input:focus,select:focus,textarea:focus{outline:none;border-color:var(--ocean);background:#fff;box-shadow:0 0 0 3px rgba(33,150,243,0.1);}
 
@@ -88,7 +87,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--ocean);b
   background:linear-gradient(135deg,var(--ocean),var(--ocean-deep));
   color:#fff;border:none;width:100%;padding:14px;border-radius:16px;
   font-weight:700;font-size:1rem;font-family:'Noto Sans TC',sans-serif;
-  cursor:pointer;box-shadow:0 4px 15px rgba(33,150,243,0.35);transition:all 0.2s;letter-spacing:0.5px;
+  cursor:pointer;box-shadow:0 4px 15px rgba(33,150,243,0.35);transition:transform 0.15s,opacity 0.15s,background-color 0.15s,border-color 0.15s;letter-spacing:0.5px;
 }
 .btn:active{transform:scale(0.97);opacity:0.9;}
 .btn-gray{background:linear-gradient(135deg,#78909c,#546e7a);box-shadow:none;}
@@ -100,7 +99,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--ocean);b
 .tag-btn{
   padding:6px 12px;border:1.5px solid var(--border);border-radius:20px;cursor:pointer;
   background:rgba(240,248,255,0.6);color:var(--text-light);display:inline-block;
-  margin:3px;font-size:0.83rem;transition:all 0.2s;font-family:'Noto Sans TC',sans-serif;
+  margin:3px;font-size:0.83rem;transition:transform 0.15s,opacity 0.15s,background-color 0.15s,border-color 0.15s;font-family:'Noto Sans TC',sans-serif;
 }
 .tag-btn.active{
   background:linear-gradient(135deg,var(--ocean),var(--ocean-deep));color:#fff;
@@ -112,7 +111,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--ocean);b
 .cat-icon-btn{
   width:52px;height:52px;border-radius:16px;border:2px solid var(--border);
   background:rgba(240,248,255,0.7);cursor:pointer;display:flex;flex-direction:column;
-  align-items:center;justify-content:center;transition:all 0.2s;font-size:1.4rem;
+  align-items:center;justify-content:center;transition:transform 0.15s,opacity 0.15s,background-color 0.15s,border-color 0.15s;font-size:1.4rem;
   position:relative;
 }
 .cat-icon-btn.active{
@@ -149,9 +148,9 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--ocean);b
   position:fixed;bottom:12px;left:12px;right:12px;
   background:rgba(255,255,255,0.97);display:flex;padding:8px;
   border-radius:24px;box-shadow:0 -2px 24px rgba(21,101,192,0.12);
-  z-index:1000;border:1px solid var(--border);backdrop-filter:blur(10px);
+  z-index:1000;border:1px solid var(--border);
 }
-.nav-item{text-align:center;flex:1;color:var(--text-light);cursor:pointer;padding:6px 4px;border-radius:16px;transition:all 0.2s;}
+.nav-item{text-align:center;flex:1;color:var(--text-light);cursor:pointer;padding:6px 4px;border-radius:16px;transition:transform 0.15s,opacity 0.15s,background-color 0.15s,border-color 0.15s;}
 .nav-item.active{color:var(--ocean-deep);background:rgba(33,150,243,0.1);}
 .nav-item b{font-size:1.25rem;display:block;}
 .nav-item span{font-size:0.68rem;font-weight:700;}
@@ -174,7 +173,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--ocean);b
 .login-sub{font-size:0.85rem;color:var(--text-light);margin-bottom:22px;}
 
 /* Modal */
-.modal-overlay{position:fixed;inset:0;background:rgba(13,71,161,0.7);z-index:6000;display:none;align-items:center;justify-content:center;padding:20px;backdrop-filter:blur(4px);}
+.modal-overlay{position:fixed;inset:0;background:rgba(13,71,161,0.7);z-index:6000;display:none;align-items:center;justify-content:center;padding:20px;}
 .modal-overlay.open{display:flex;}
 
 /* Toast */
@@ -344,7 +343,9 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--ocean);b
         <hr style="border-color:var(--border);">
         <label style="font-size:0.8rem;color:var(--text-light);">🔐 管理密鑰：</label>
         <input type="text" id="editAdminPass" onchange="api.saveRoomConfig()">
-        <label style="font-size:0.8rem;color:var(--text-light);">💰 新增幣別：</label>
+        <label style="font-size:0.8rem;color:var(--text-light);">💱 記帳下拉要顯示的幣別（點選開關）：</label>
+        <div id="curPickerArea" style="margin:6px 0 10px;display:flex;flex-wrap:wrap;gap:5px;"></div>
+        <label style="font-size:0.8rem;color:var(--text-light);">💰 新增自訂幣別：</label>
         <div style="display:flex;gap:6px;">
           <input type="text" id="newCurInput" placeholder="如: KRW" style="margin:0;">
           <button onclick="api.addCurrency()" style="padding:0 12px;border-radius:10px;border:none;background:var(--ocean);color:white;cursor:pointer;font-family:'Noto Sans TC',sans-serif;">新增</button>
@@ -360,7 +361,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--ocean);b
       <button onclick="api.testLineNotify()" class="btn" style="padding:11px;">發送測試通知</button>
     </div>
     <button onclick="location.reload()" class="btn btn-gray" style="margin-top:6px;">🚪 退出空間</button>
-    <div class="footer-v">V87.0 🌊 Ocean Edition</div>
+    <div class="footer-v">V87.1 🌊 Ocean Edition</div>
   </div>
 
 </div>
@@ -415,9 +416,11 @@ let roomKey="",currentRoomName="",currentTripId="default";
 let isMultiPayer=false,myChart=null,dailyChart=null;
 let selCur="TWD",editingTarget=null,isRendering=false,splitInitialized=false;
 let selectedCat="🍜",selectedCatLabel="餐飲";
-let roomData={pass:"",hint:"",adminPass:"",config:{currencies:DEFAULT_CURRENCIES.slice()},trips:{},archives:{},currentTripId:"default"};
+let roomData={pass:"",hint:"",adminPass:"",config:{currencies:[...new Set([selCur,'TWD','JPY','USD'])]},trips:{},archives:{},currentTripId:"default"};
 let roomKeys=[];           // 只存房間 key 清單，不再下載全部房間資料
-let lastTransfers=[];      // 結算方案，結清按鈕用索引參照，避免名字進 onclick
+let lastTransfers=[];
+const renderSig={hist:'',form:'',archive:'',cur:'',settle:''};
+let renderQueued=false,pendingState=null;      // 結算方案，結清按鈕用索引參照，避免名字進 onclick
 const rateCache={};
 
 let toastTimer=null;
@@ -434,9 +437,9 @@ async function lineNotify(msg){
     const text=await res.text().catch(()=>'');
     let data=null;try{data=JSON.parse(text);}catch(e){}
     if(!res.ok||(data&&(data.ok===false||data.error))){
-      const detail=(data&&(data.error||data.message))||text.slice(0,120);
+      const detail=(data&&(data.error||data.message||data.result?.message))||text.slice(0,120);
       console.warn('LINE 通知失敗',res.status,detail);
-      showToast(`⚠️ 資料已存，但 LINE 通知失敗（${res.status}${detail?'：'+detail:''}）`,6000);
+      showToast(`⚠️ LINE 通知失敗：${detail||res.status}（多半是官方帳號不在群組、群組 ID 已變更或額度用完）`,7000);
       return false;
     }
     return true;
@@ -548,7 +551,7 @@ const api={
     db.ref(`${DATA_ROOT}/${roomKey}`).on('value',s=>{
       const d=s.val();
       if(d){roomData=d;currentTripId=roomData.currentTripId||"default";
-        const state=roomData.trips?.[currentTripId];if(state)ui.render(state);}
+        const state=roomData.trips?.[currentTripId];if(state){pendingState=state;if(!renderQueued){renderQueued=true;requestAnimationFrame(()=>{renderQueued=false;if(pendingState)ui.render(pendingState);});}}}
     },err=>{console.error(err);showToast('⚠️ 同步失敗，請重新整理',5000);});
   },
   checkRoom:()=>{
@@ -702,6 +705,19 @@ const api={
     await api.saveRoomConfig();
     document.getElementById('newCurInput').value='';
   },
+  toggleCurrency:async(c)=>{
+    const base=roomData.trips[currentTripId]?.tripCurrency;
+    if(!roomData.config)roomData.config={currencies:[]};
+    if(!Array.isArray(roomData.config.currencies))roomData.config.currencies=[];
+    const list=roomData.config.currencies;
+    if(list.includes(c)){
+      if(c===base)return showToast('⚠️ 結算幣別不能關閉');
+      roomData.config.currencies=list.filter(x=>x!==c);
+    }else list.push(c);
+    renderSig.form='';renderSig.cur='';
+    const state=roomData.trips[currentTripId];if(state)ui.render(state);
+    await api.saveRoomConfig();
+  },
   deleteCurrency:async(i)=>{
     const list=roomData.config?.currencies||[],c=list[i];if(!c)return;
     const base=roomData.trips[currentTripId]?.tripCurrency;
@@ -794,6 +810,10 @@ const ui={
     const prevCur=document.getElementById('billCurrency').value;
     const prevRate=document.getElementById('billRate').value;
 
+    const roomCurrencies=[...new Set([base,...(roomData.config?.currencies||[])])];
+    const formSig=JSON.stringify([m,base,roomCurrencies]);
+    const formChanged=formSig!==renderSig.form;renderSig.form=formSig;
+    if(formChanged){
     document.getElementById('billPayerSelect').innerHTML=m.map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join('');
     if(m.includes(prevPayer))document.getElementById('billPayerSelect').value=prevPayer;
     document.getElementById('multiPayerArea').innerHTML=m.map(n=>`<div style="background:#f0f8ff;padding:8px;border-radius:10px;"><small style="font-weight:700;color:var(--ocean);">${esc(n)}</small><input type="number" class="multi-payer-input" data-name="${esc(n)}" placeholder="金額" inputmode="decimal" style="margin:4px 0 0;padding:7px;" value="${esc(prevMulti[n]||'')}"></div>`).join('');
@@ -802,18 +822,22 @@ const ui={
       return`<label class="tag-btn ${checked?'active':''}" id="split-label-${i}" style="font-size:0.82rem;padding:6px 11px;"><input type="checkbox" name="splitMember" value="${esc(n)}" ${checked?'checked':''} style="display:none;" onchange="document.getElementById('split-label-${i}').className=this.checked?'tag-btn active':'tag-btn'">${esc(n)}</label>`;
     }).join('');
     if(m.length)splitInitialized=true;
+    }
     document.getElementById('memberList').innerHTML=m.map((n,i)=>`<div class="tag-btn active" style="font-size:0.82rem;">${esc(n)}<span style="margin-left:5px;cursor:pointer;opacity:0.7;" onclick="api.removeMember(${i})">×</span></div>`).join('');
 
-    // 幣別選單：結算幣別排第一，其餘用房間設定＋常用幣別
-    const curOptions=[...new Set([base,...(roomData.config?.currencies||[]),...DEFAULT_CURRENCIES])];
-    const curSel=document.getElementById('billCurrency');
-    curSel.innerHTML=curOptions.map(c=>`<option value="${esc(c)}">${esc(curLabel(c))}</option>`).join('');
-    curSel.value=curOptions.includes(prevCur)&&prevCur?prevCur:base;
-    const rateEl=document.getElementById('billRate');
-    if(curSel.value===base){rateEl.value=1;rateEl.disabled=true;}
-    else{rateEl.disabled=false;if(prevRate)rateEl.value=prevRate;}
-    updateConverted();
+    // 幣別選單：只顯示這個空間選好的幣別，結算幣別排第一
+    if(formChanged){
+      const curSel=document.getElementById('billCurrency');
+      curSel.innerHTML=roomCurrencies.map(c=>`<option value="${esc(c)}">${esc(curLabel(c))}</option>`).join('');
+      curSel.value=roomCurrencies.includes(prevCur)&&prevCur?prevCur:base;
+      const rateEl=document.getElementById('billRate');
+      if(curSel.value===base){rateEl.value=1;rateEl.disabled=true;}
+      else{rateEl.disabled=false;if(prevRate)rateEl.value=prevRate;}
+      updateConverted();
+    }
 
+    const histSig=JSON.stringify([bills,base]);
+    if(histSig!==renderSig.hist){renderSig.hist=histSig;
     // 明細上方摘要
     const spendBills=bills.filter(b=>!isSettleBill(b));
     const byCurTxt=Object.entries(summary.byCurrency).map(([c,v])=>`${fmt(v,c)} ${c}`).join('＋');
@@ -844,14 +868,23 @@ const ui={
       </div>`;
     });
     document.getElementById('historyList').innerHTML=histHTML||`<div class="empty-state"><div class="empty-icon">🌊</div><div>還沒有任何記錄</div><div style="font-size:0.8rem;margin-top:6px;opacity:0.6;">開始記下旅途中的每一筆花費吧！</div></div>`;
+    }
 
     // 旅程清單
+    const archiveSig=JSON.stringify([roomData.archives,currentTripId]);
+    if(archiveSig!==renderSig.archive){renderSig.archive=archiveSig;
     document.getElementById('archiveList').innerHTML=Object.keys(roomData.archives||{}).map(id=>`<div style="display:flex;justify-content:space-between;align-items:center;padding:10px 12px;background:${id===currentTripId?'rgba(33,150,243,0.08)':'#f8fbff'};border-radius:12px;margin-bottom:8px;border:1.5px solid ${id===currentTripId?'var(--ocean)':'transparent'};"><span style="font-size:0.85rem;flex:1;font-weight:${id===currentTripId?'700':'400'};color:${id===currentTripId?'var(--ocean-deep)':'var(--text)'};">${id===currentTripId?'▶ ':''} ${esc(roomData.archives[id])}</span>${id!==currentTripId?`<button data-trip="${esc(id)}" onclick="ui.switchTrip(this.dataset.trip)" style="background:var(--ocean);color:white;border:none;border-radius:8px;padding:5px 12px;font-size:0.75rem;cursor:pointer;font-family:'Noto Sans TC',sans-serif;font-weight:700;">切換</button>`:`<span style="font-size:0.72rem;color:var(--ocean);font-weight:700;">使用中</span>`}</div>`).join('');
 
-    renderGlobalList();
+    }
     const fmap={editRoomPass:roomData.pass,editRoomHint:roomData.hint,editAdminPass:roomData.adminPass};
     Object.entries(fmap).forEach(([id,val])=>{const el=document.getElementById(id);if(el&&document.activeElement!==el)el.value=val||"";});
-    document.getElementById('curLabelArea').innerHTML=(roomData.config?.currencies||[]).map((c,i)=>`<div class="tag-btn active" style="font-size:0.8rem;">${esc(curLabel(c))} <span style="cursor:pointer;margin-left:4px;" onclick="api.deleteCurrency(${i})">×</span></div>`).join('');
+    const curSig=JSON.stringify([roomData.config?.currencies,base]);
+    if(curSig!==renderSig.cur){renderSig.cur=curSig;
+      const enabled=new Set(roomCurrencies);
+      document.getElementById('curPickerArea').innerHTML=DEFAULT_CURRENCIES.map(c=>`<div class="tag-btn ${enabled.has(c)?'active':''}" style="font-size:0.8rem;${c===base?'opacity:0.85;':''}" data-cur="${c}" onclick="api.toggleCurrency(this.dataset.cur)">${esc(curLabel(c))}${c===base?'（結算）':''}</div>`).join('');
+      document.getElementById('curLabelArea').innerHTML=(roomData.config?.currencies||[]).filter(c=>!DEFAULT_CURRENCIES.includes(c)).map(c=>`<div class="tag-btn active" style="font-size:0.8rem;">${esc(curLabel(c))}</div>`).join('');
+    }
+    if(document.getElementById('page-settle').classList.contains('active'))ui.calcSettlement(state);
     setTimeout(()=>{isRendering=false;},100);
   },
 
@@ -899,6 +932,9 @@ const ui={
   openNewTripModal:()=>{document.getElementById('trip-modal').classList.add('open');api.checkRoom();},
 
   calcSettlement:(state)=>{
+    const sig=JSON.stringify([state.bills,state.members,state.tripCurrency]);
+    if(sig===renderSig.settle&&lastTransfers!==null&&document.getElementById('settlementResult').innerHTML)return;
+    renderSig.settle=sig;
     const r=computeBalances(state),base=r.base;
     lastTransfers=r.transfers;
     const avg=r.members.length?r.totalSpend/r.members.length:0;
@@ -918,11 +954,11 @@ const ui={
       :`<div class="empty-state"><div class="empty-icon">✨</div>帳目平衡，沒有人欠錢</div>`;
 
     if(myChart)myChart.destroy();
-    myChart=new Chart(document.getElementById('spendChart'),{type:'doughnut',data:{labels:r.persons,datasets:[{data:r.persons.map(m=>round2(r.spendPaid[m])),backgroundColor:['#2196f3','#26a69a','#42a5f5','#4dd0e1','#64b5f6','#80cbc4','#90caf9','#a5d6a7']}]},options:{plugins:{legend:{position:'bottom',labels:{font:{family:'Noto Sans TC'},color:'#1a3a5c'}}},responsive:true}});
+    myChart=new Chart(document.getElementById('spendChart'),{type:'doughnut',data:{labels:r.persons,datasets:[{data:r.persons.map(m=>round2(r.spendPaid[m])),backgroundColor:['#2196f3','#26a69a','#42a5f5','#4dd0e1','#64b5f6','#80cbc4','#90caf9','#a5d6a7']}]},options:{animation:false,plugins:{legend:{position:'bottom',labels:{font:{family:'Noto Sans TC'},color:'#1a3a5c'}}},responsive:true}});
 
     const days=Object.keys(r.byDay).sort();
     if(dailyChart)dailyChart.destroy();
-    dailyChart=new Chart(document.getElementById('dailyChart'),{type:'bar',data:{labels:days,datasets:[{label:`每日花費(${base})`,data:days.map(d=>round2(r.byDay[d])),backgroundColor:'rgba(33,150,243,0.65)',borderColor:'#1565c0',borderWidth:1.5,borderRadius:10}]},options:{plugins:{legend:{display:false}},scales:{y:{beginAtZero:true,ticks:{color:'#5c8ab0',font:{family:'Noto Sans TC'}}},x:{ticks:{color:'#5c8ab0',font:{family:'Noto Sans TC',size:10}}}},responsive:true}});
+    dailyChart=new Chart(document.getElementById('dailyChart'),{type:'bar',data:{labels:days,datasets:[{label:`每日花費(${base})`,data:days.map(d=>round2(r.byDay[d])),backgroundColor:'rgba(33,150,243,0.65)',borderColor:'#1565c0',borderWidth:1.5,borderRadius:10}]},options:{animation:false,plugins:{legend:{display:false}},scales:{y:{beginAtZero:true,ticks:{color:'#5c8ab0',font:{family:'Noto Sans TC'}}},x:{ticks:{color:'#5c8ab0',font:{family:'Noto Sans TC',size:10}}}},responsive:true}});
   },
 
   partialSettleIdx:i=>{const t=lastTransfers[i];if(t)api.partialSettle(t.from,t.to,t.amt);},
