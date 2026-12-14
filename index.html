@@ -2,7 +2,7 @@
 <html lang="zh-TW">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>✈️ Yao 旅遊記帳</title>
 <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-database-compat.js"></script>
@@ -178,7 +178,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--ocean);b
 .modal-overlay.open{display:flex;}
 
 /* Toast */
-.toast{position:fixed;bottom:90px;left:50%;transform:translateX(-50%);background:rgba(21,101,192,0.92);color:#fff;padding:10px 22px;border-radius:20px;font-size:0.85rem;z-index:9999;opacity:0;transition:opacity 0.3s;pointer-events:none;white-space:nowrap;box-shadow:0 4px 15px rgba(21,101,192,0.3);}
+.toast{position:fixed;bottom:90px;left:50%;transform:translateX(-50%);background:rgba(21,101,192,0.92);color:#fff;padding:10px 22px;border-radius:20px;font-size:0.85rem;z-index:9999;opacity:0;transition:opacity 0.3s;pointer-events:none;white-space:normal;max-width:88vw;text-align:center;line-height:1.5;box-shadow:0 4px 15px rgba(21,101,192,0.3);}
 .toast.show{opacity:1;}
 
 /* 結算表 */
@@ -244,7 +244,15 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--ocean);b
     <div class="card">
       <h3 id="addBillTitle" style="margin:0 0 14px;font-family:'Nunito',sans-serif;font-size:1.3rem;font-weight:900;color:var(--ocean-deep);">✍️ 記一筆花費</h3>
       <input type="text" id="billDesc" placeholder="吃了什麼、買了什麼？">
-      <input type="number" id="billAmount" placeholder="金額" inputmode="decimal">
+      <div style="display:flex;gap:8px;align-items:stretch;">
+        <input type="number" id="billAmount" placeholder="金額" inputmode="decimal" style="flex:1.4;" oninput="updateConverted()">
+        <select id="billCurrency" style="flex:1;" onchange="onBillCurrencyChange()"></select>
+      </div>
+      <div id="rateRow" style="display:flex;gap:8px;align-items:center;">
+        <input type="number" id="billRate" placeholder="匯率" inputmode="decimal" step="any" style="flex:1;" oninput="updateConverted()" disabled>
+        <span id="convertedHint" style="flex:1;font-size:0.85rem;font-weight:700;color:var(--ocean-deep);"></span>
+      </div>
+      <p id="rateHint" style="font-size:0.72rem;color:var(--text-light);margin:2px 0 4px;">結算幣別不需換算；選外幣會自動帶入參考匯率，可改成實際換匯匯率。</p>
       <textarea id="billNote" placeholder="備註（可不填）" style="height:50px;resize:none;"></textarea>
 
       <div style="margin:10px 0 6px;font-size:0.85rem;font-weight:700;color:var(--ocean);">📂 消費分類</div>
@@ -280,11 +288,13 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--ocean);b
 
   <!-- 明細頁 -->
   <div id="page-history" class="page">
+    <div id="historySummary"></div>
     <div id="historyList"></div>
   </div>
 
   <!-- 結算頁 -->
   <div id="page-settle" class="page">
+    <div class="card"><div id="settleSummary"></div></div>
     <div class="card">
       <h3 style="margin:0 0 14px;font-family:'Nunito',sans-serif;font-size:1.2rem;font-weight:900;color:var(--ocean-deep);">📊 每人支出佔比</h3>
       <div style="max-width:250px;margin:0 auto;"><canvas id="spendChart"></canvas></div>
@@ -341,7 +351,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--ocean);b
         </div>
         <div id="curLabelArea" style="margin-top:8px;display:flex;flex-wrap:wrap;gap:5px;"></div>
         <hr style="border-color:var(--border);">
-        <button onclick="api.settleAll()" class="btn btn-success" style="margin-top:4px;">整趟結清 ✅</button>
+        <button onclick="api.settleAll()" class="btn btn-success" style="margin-top:4px;">整趟全部結清 🏁（保留帳目）</button>
       </div>
     </div>
     <div class="card">
@@ -350,7 +360,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--ocean);b
       <button onclick="api.testLineNotify()" class="btn" style="padding:11px;">發送測試通知</button>
     </div>
     <button onclick="location.reload()" class="btn btn-gray" style="margin-top:6px;">🚪 退出空間</button>
-    <div class="footer-v">V86.1 🌊 Ocean Edition</div>
+    <div class="footer-v">V87.0 🌊 Ocean Edition</div>
   </div>
 
 </div>
@@ -383,16 +393,36 @@ firebase.initializeApp(firebaseConfig);
 const db=firebase.database();
 const DATA_ROOT='travelSystem_V32';
 
+// ---------- 幣別 ----------
+const CURRENCY_NAMES={TWD:'新台幣',JPY:'日圓',USD:'美元',EUR:'歐元',KRW:'韓元',HKD:'港幣',CNY:'人民幣',THB:'泰銖',VND:'越南盾',SGD:'新加坡幣',AUD:'澳幣',GBP:'英鎊',MYR:'馬幣',PHP:'菲律賓披索',IDR:'印尼盾',MOP:'澳門幣',CAD:'加幣',CHF:'瑞士法郎',NZD:'紐幣'};
+const DEFAULT_CURRENCIES=Object.keys(CURRENCY_NAMES);
+const ZERO_DECIMAL=new Set(['JPY','KRW','VND','IDR','TWD']);
+const curLabel=c=>CURRENCY_NAMES[c]?`${c} ${CURRENCY_NAMES[c]}`:c;
+const round2=n=>Math.round((Number(n)+Number.EPSILON)*100)/100;
+function fmt(n,cur){const v=Number(n)||0;return v.toLocaleString('zh-TW',{minimumFractionDigits:0,maximumFractionDigits:ZERO_DECIMAL.has(cur)?0:2});}
+function fmtSigned(n,cur){const v=Number(n)||0;return (v>0.005?'+':'')+fmt(v,cur);}
+
+// ---------- 安全跳脫：所有使用者輸入進 innerHTML 前都先過這裡 ----------
+const esc=s=>String(s??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+
+// 房間 key：舊版 btoa 可能含 '/' 讓 Firebase 路徑變巢狀；新版用 URL-safe。
+// 讀取時同時認舊 key，既有房間不受影響。
+const legacyKey=s=>btoa(encodeURIComponent(s));
+const getSafeKey=s=>legacyKey(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+function decodeKey(k){try{let b=k.replace(/-/g,'+').replace(/_/g,'/');while(b.length%4)b+='=';return decodeURIComponent(atob(b));}catch(e){return '?';}}
+
 let roomKey="",currentRoomName="",currentTripId="default";
 let isMultiPayer=false,myChart=null,dailyChart=null;
-let selCur="TWD",editingIdx=null,isRendering=false;
+let selCur="TWD",editingTarget=null,isRendering=false,splitInitialized=false;
 let selectedCat="🍜",selectedCatLabel="餐飲";
-let roomData={pass:"0000",hint:"0000",adminPass:"0625",config:{bgUrl:"",currencies:["TWD","JPY","USD"]},trips:{},archives:{},currentTripId:"default"};
-let allRooms={};
-const getSafeKey=s=>btoa(encodeURIComponent(s));
+let roomData={pass:"",hint:"",adminPass:"",config:{currencies:DEFAULT_CURRENCIES.slice()},trips:{},archives:{},currentTripId:"default"};
+let roomKeys=[];           // 只存房間 key 清單，不再下載全部房間資料
+let lastTransfers=[];      // 結算方案，結清按鈕用索引參照，避免名字進 onclick
+const rateCache={};
 
 let toastTimer=null;
 function showToast(msg,ms=2500){const t=document.getElementById('toast');t.innerText=msg;t.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('show'),ms);}
+
 // LINE 通知失敗時一定要讓使用者看見，否則會以為有推播、其實早就壞了。
 // 回傳 true=Worker 接受，false=失敗（已跳提示）。注意：Worker 若回 200
 // 但內部推播失敗、又沒在回應裡標示錯誤，前端仍會誤判成功。
@@ -424,24 +454,92 @@ function selectCat(el){
   selectedCatLabel=el.dataset.label;
 }
 
-db.ref(DATA_ROOT).on('value',s=>{
-  allRooms=s.val()||{};
-
-  // 登入頁空間快捷鍵
-  const area=document.getElementById('roomListArea');
-  if(area)area.innerHTML=Object.keys(allRooms).map(k=>{let d="?";try{d=decodeURIComponent(atob(k));}catch(e){}
-    return`<div class="tag-btn" style="background:rgba(33,150,243,0.1);" onclick="document.getElementById('roomNameInput').value='${d}';api.checkRoom()">${d}</div>`;}).join('');
-
-  // ✅ 即時反應：後台管理面板開著時馬上重繪空間列表
-  const sysPanel=document.getElementById('sysConfigPanel');
-  const gsl=document.getElementById('globalSystemList');
-  if(gsl && sysPanel && sysPanel.style.display==='block'){
-    gsl.innerHTML=Object.keys(allRooms).map(k=>{
-      let d="?";try{d=decodeURIComponent(atob(k));}catch(e){}
-      return`<div style="display:flex;justify-content:space-between;padding:10px;border-bottom:1px solid var(--border);align-items:center;"><strong>${d}</strong><button onclick="api.deleteGlobalRoom('${k}')" style="color:var(--danger);border:1px solid var(--danger);background:none;border-radius:6px;padding:3px 10px;cursor:pointer;font-size:0.75rem;">刪除</button></div>`;
-    }).join('');
+// ---------- 資料正規化與結算計算（純函數，可獨立測試） ----------
+function normalizeBills(raw){
+  if(!raw)return[];
+  const arr=Array.isArray(raw)?raw:Object.keys(raw).sort((a,b)=>(Number(a)||0)-(Number(b)||0)).map(k=>raw[k]);
+  return arr.filter(b=>b&&typeof b==='object');
+}
+function isSettleBill(b){return b.type==='settle'||(Number(b.amount)===0&&b.categoryLabel==='結清');}
+function billBaseAmount(b){
+  if(b.baseAmount!=null&&isFinite(Number(b.baseAmount)))return Number(b.baseAmount);
+  const rate=Number(b.rate)>0?Number(b.rate):1;
+  if(isSettleBill(b))return Object.values(b.payers||{}).reduce((s,v)=>s+(Number(v)||0),0)*rate;
+  return (Number(b.amount)||0)*rate;
+}
+function computeBalances(state){
+  const members=(state.members||[]).slice();
+  const bills=normalizeBills(state.bills);
+  const base=state.tripCurrency||'TWD';
+  const persons=members.slice();
+  const ensure=n=>{if(n&&!persons.includes(n))persons.push(n);};
+  bills.forEach(b=>{Object.keys(b.payers||{}).forEach(ensure);(b.splitBetween||[]).forEach(ensure);});
+  const paid={},shouldPay={},spendPaid={};
+  persons.forEach(p=>{paid[p]=0;shouldPay[p]=0;spendPaid[p]=0;});
+  let totalSpend=0;const byCurrency={},byDay={};
+  bills.forEach(b=>{
+    const baseAmt=billBaseAmount(b);
+    const split=(b.splitBetween||[]).filter(Boolean);
+    const payerEntries=Object.entries(b.payers||{});
+    const payerTotal=payerEntries.reduce((s,[,v])=>s+(Number(v)||0),0);
+    // 代付總額與帳目金額有小數誤差時，按比例縮放到帳目金額，確保帳平
+    const factor=payerTotal>0?baseAmt/payerTotal:0;
+    payerEntries.forEach(([p,v])=>{paid[p]+= (Number(v)||0)*factor;if(!isSettleBill(b))spendPaid[p]+=(Number(v)||0)*factor;});
+    if(split.length){const share=baseAmt/split.length;split.forEach(m=>{shouldPay[m]+=share;});}
+    if(!isSettleBill(b)){
+      totalSpend+=baseAmt;
+      const c=b.currency||base;byCurrency[c]=(byCurrency[c]||0)+(Number(b.amount)||0);
+      const day=(b.time||'').split(' ')[0]||'未知';byDay[day]=(byDay[day]||0)+baseAmt;
+    }
+  });
+  const breakdown=persons.map(m=>({m,paid:paid[m],shouldPay:shouldPay[m],diff:paid[m]-shouldPay[m],removed:!members.includes(m)}));
+  // 貪婪配對：欠最多的人先還給被欠最多的人，轉帳筆數最少
+  const debtors=breakdown.filter(r=>r.diff<-0.005).map(r=>({name:r.m,amt:-r.diff})).sort((a,b)=>b.amt-a.amt);
+  const creditors=breakdown.filter(r=>r.diff>0.005).map(r=>({name:r.m,amt:r.diff})).sort((a,b)=>b.amt-a.amt);
+  const transfers=[];let i=0,j=0;
+  while(i<debtors.length&&j<creditors.length){
+    const pay=Math.min(debtors[i].amt,creditors[j].amt);
+    if(pay>0.005)transfers.push({from:debtors[i].name,to:creditors[j].name,amt:round2(pay)});
+    debtors[i].amt-=pay;creditors[j].amt-=pay;
+    if(debtors[i].amt<=0.005)i++;
+    if(creditors[j].amt<=0.005)j++;
   }
-});
+  return{base,members,persons,bills,breakdown,transfers,totalSpend,byCurrency,byDay,spendPaid};
+}
+function billFingerprint(b){return b.id?('id:'+b.id):('fp:'+[b.time,b.desc,b.amount,JSON.stringify(b.payers||{})].join('|'));}
+
+// ---------- 房間清單：只抓 key（shallow），不下載別人的資料與密碼 ----------
+async function fetchRoomKeys(){
+  try{
+    const res=await fetch(`${firebaseConfig.databaseURL}/${DATA_ROOT}.json?shallow=true`);
+    if(!res.ok)throw new Error(res.status);
+    const data=await res.json();
+    roomKeys=data?Object.keys(data):[];
+  }catch(e){console.warn('房間清單讀取失敗',e);}
+  renderRoomShortcuts();renderGlobalList();
+}
+function renderRoomShortcuts(){
+  const area=document.getElementById('roomListArea');if(!area)return;
+  area.innerHTML=roomKeys.map((k,i)=>`<div class="tag-btn" style="background:rgba(33,150,243,0.1);" onclick="ui.pickRoom(${i})">${esc(decodeKey(k))}</div>`).join('');
+}
+function renderGlobalList(){
+  const gsl=document.getElementById('globalSystemList');if(!gsl)return;
+  gsl.innerHTML=roomKeys.length?roomKeys.map((k,i)=>`<div style="display:flex;justify-content:space-between;padding:10px;border-bottom:1px solid var(--border);align-items:center;"><strong>${esc(decodeKey(k))}</strong><button onclick="api.deleteGlobalRoom(${i})" style="color:var(--danger);border:1px solid var(--danger);background:none;border-radius:6px;padding:3px 10px;cursor:pointer;font-size:0.75rem;">刪除</button></div>`).join(''):'<p style="font-size:0.8rem;color:var(--text-light);">（尚無空間或清單載入中）</p>';
+}
+fetchRoomKeys();
+
+const tripRef=()=>db.ref(`${DATA_ROOT}/${roomKey}/trips/${currentTripId}`);
+async function mutateBills(mutator){
+  const result=await tripRef().child('bills').transaction(cur=>{
+    const arr=normalizeBills(cur);
+    arr.forEach((b,idx)=>{if(!b.id)b.id='legacy-'+idx+'-'+(b.ts||b.time||'');});
+    const next=mutator(arr);
+    return next===undefined?arr:next;
+  });
+  if(!result.committed)throw new Error('transaction aborted');
+  return normalizeBills(result.snapshot.val());
+}
+function writeFail(e){console.error(e);showToast('⚠️ 儲存失敗，請檢查網路後再試一次',5000);}
 
 const api={
   attachRoomListener:()=>{
@@ -451,213 +549,394 @@ const api={
       const d=s.val();
       if(d){roomData=d;currentTripId=roomData.currentTripId||"default";
         const state=roomData.trips?.[currentTripId];if(state)ui.render(state);}
-    });
+    },err=>{console.error(err);showToast('⚠️ 同步失敗，請重新整理',5000);});
   },
   checkRoom:()=>{
     const name=document.getElementById('roomNameInput').value.trim();
-    const rKey=getSafeKey(name),exists=allRooms[rKey];
-    let curs=["TWD","JPY","USD"];for(let k in allRooms){if(allRooms[k].config?.currencies){curs=allRooms[k].config.currencies;break;}}
+    const exists=roomKeys.includes(legacyKey(name))||roomKeys.includes(getSafeKey(name));
     document.getElementById('newRoomSetup').style.display=(name&&!exists)?'block':'none';
-    const html=curs.map(c=>`<div class="tag-btn ${selCur===c?'active':''}" onclick="selCur='${c}';api.checkRoom()">${c}</div>`).join('');
+    const html=DEFAULT_CURRENCIES.map(c=>`<div class="tag-btn ${selCur===c?'active':''}" data-cur="${c}" onclick="selCur=this.dataset.cur;api.checkRoom()">${esc(curLabel(c))}</div>`).join('');
     ['loginCurList','modalCurList'].forEach(id=>{const el=document.getElementById(id);if(el)el.innerHTML=html;});
   },
-  initRoom:()=>{
+  initRoom:async()=>{
     const name=document.getElementById('roomNameInput').value.trim();
     const pass=document.getElementById('roomPassInput').value.trim();
     if(!name||!pass)return showToast('請填入空間名稱和密語');
-    roomKey=getSafeKey(name);currentRoomName=name;
-    db.ref(`${DATA_ROOT}/${roomKey}`).once('value',s=>{
-      const d=s.val();
-      if(d){if(d.pass!==pass)return document.getElementById('roomHintTxt').innerText="提示："+(d.hint||"密碼錯誤");
-        roomData=d;api.attachRoomListener();enterUI();}
-      else{let curs=["TWD","JPY","USD"];for(let k in allRooms){if(allRooms[k].config?.currencies){curs=allRooms[k].config.currencies;break;}}
-        const init={pass,hint:"0000",adminPass:"0625",currentTripId:"default",config:{bgUrl:"",currencies:curs},archives:{"default":name},trips:{"default":{title:name,members:[],bills:[],tripCurrency:selCur,notice:""}}};
-        db.ref(`${DATA_ROOT}/${roomKey}`).set(init).then(()=>{roomData=init;api.attachRoomListener();enterUI();});}
-    });
+    try{
+      await fetchRoomKeys();
+      const candidates=[...new Set([legacyKey(name),getSafeKey(name)])];
+      for(const k of candidates){
+        const s=await db.ref(`${DATA_ROOT}/${k}`).once('value');
+        const d=s.val();
+        if(d){
+          if(d.pass!==pass){document.getElementById('roomHintTxt').innerText="提示："+(d.hint||"密碼錯誤");return;}
+          roomKey=k;currentRoomName=name;roomData=d;api.attachRoomListener();enterUI();return;
+        }
+      }
+      roomKey=getSafeKey(name);currentRoomName=name;
+      const init={pass,hint:"",adminPass:"",currentTripId:"default",config:{currencies:DEFAULT_CURRENCIES.slice()},archives:{"default":name},trips:{"default":{title:name,members:[],bills:[],tripCurrency:selCur,notice:""}}};
+      await db.ref(`${DATA_ROOT}/${roomKey}`).set(init);
+      roomData=init;api.attachRoomListener();enterUI();fetchRoomKeys();
+    }catch(e){writeFail(e);}
   },
-  saveState:()=>{
+  saveState:async()=>{
     if(isRendering||!roomKey)return;
-    const state=roomData.trips[currentTripId];
-    if(state){
-      state.title=document.getElementById('tripTitle')?.value||state.title;
-      state.notice=document.getElementById('noticeContent')?.value||state.notice||"";
-      db.ref(`${DATA_ROOT}/${roomKey}/trips/${currentTripId}`).update({title:state.title,notice:state.notice});
-    }
+    const state=roomData.trips[currentTripId];if(!state)return;
+    state.title=document.getElementById('tripTitle')?.value||state.title;
+    state.notice=document.getElementById('noticeContent')?.value??state.notice??"";
+    try{await tripRef().update({title:state.title,notice:state.notice});}catch(e){writeFail(e);}
   },
-  saveRoomConfig:()=>{
+  saveRoomConfig:async()=>{
     if(isRendering||!roomKey)return;
-    roomData.pass=document.getElementById('editRoomPass').value||"0000";
-    roomData.hint=document.getElementById('editRoomHint').value||"0000";
-    roomData.adminPass=document.getElementById('editAdminPass').value||"0625";
-    db.ref(`${DATA_ROOT}/${roomKey}`).update({pass:roomData.pass,hint:roomData.hint,adminPass:roomData.adminPass,config:roomData.config});
+    roomData.pass=document.getElementById('editRoomPass').value;
+    roomData.hint=document.getElementById('editRoomHint').value;
+    roomData.adminPass=document.getElementById('editAdminPass').value;
+    if(!roomData.config)roomData.config={currencies:DEFAULT_CURRENCIES.slice()};
+    try{await db.ref(`${DATA_ROOT}/${roomKey}`).update({pass:roomData.pass,hint:roomData.hint,adminPass:roomData.adminPass,config:roomData.config});}
+    catch(e){writeFail(e);}
   },
-  addBill:()=>{
-    const state=roomData.trips[currentTripId];
+  addBill:async()=>{
+    const state=roomData.trips[currentTripId];if(!state)return;
+    const base=state.tripCurrency||'TWD';
     const desc=document.getElementById('billDesc').value.trim();
     const amt=parseFloat(document.getElementById('billAmount').value);
     if(!desc||isNaN(amt)||amt<=0)return showToast('⚠️ 請輸入描述和有效金額');
+    const currency=document.getElementById('billCurrency').value||base;
+    let rate=currency===base?1:parseFloat(document.getElementById('billRate').value);
+    if(!(rate>0))return showToast(`⚠️ 請輸入匯率（1 ${currency} = ? ${base}）`);
     let payers={};
     if(isMultiPayer){
       let total=0;
       document.querySelectorAll('.multi-payer-input').forEach(el=>{const v=parseFloat(el.value);if(v>0){payers[el.dataset.name]=v;total+=v;}});
       if(!Object.keys(payers).length)return showToast('⚠️ 請至少填一人代付金額');
-      if(Math.abs(total-amt)>0.1)return showToast(`⚠️ 代付總額 ${total} 與金額 ${amt} 不符`);
+      if(Math.abs(total-amt)>0.01)return showToast(`⚠️ 代付總額 ${fmt(total,currency)} 與金額 ${fmt(amt,currency)} ${currency} 不符`);
     }else{const pv=document.getElementById('billPayerSelect').value;if(!pv)return showToast('⚠️ 請選擇付款人');payers[pv]=amt;}
     const splitBetween=Array.from(document.querySelectorAll('input[name="splitMember"]:checked')).map(el=>el.value);
     if(!splitBetween.length)return showToast('⚠️ 至少選一個分攤旅伴');
-    const isEdit=editingIdx!==null;
-    const newBill={desc,amount:amt,note:document.getElementById('billNote').value,category:selectedCat,categoryLabel:selectedCatLabel,payers,splitBetween,time:isEdit?state.bills[editingIdx].time:new Date().toLocaleString('zh-TW')};
-    if(isEdit){state.bills[editingIdx]=newBill;editingIdx=null;}else{if(!state.bills)state.bills=[];state.bills.push(newBill);}
-    db.ref(`${DATA_ROOT}/${roomKey}/trips/${currentTripId}/bills`).set(state.bills);
+    const isEdit=editingTarget!==null;
+    const newBill={id:isEdit&&editingTarget.id?editingTarget.id:('b'+Date.now()+'-'+Math.random().toString(36).slice(2,8)),
+      desc,amount:amt,currency,rate,baseAmount:round2(amt*rate),
+      note:document.getElementById('billNote').value,category:selectedCat,categoryLabel:selectedCatLabel,
+      payers,splitBetween,time:isEdit?editingTarget.time:new Date().toLocaleString('zh-TW'),ts:isEdit?(editingTarget.ts||Date.now()):Date.now()};
+    try{
+      await mutateBills(arr=>{
+        if(isEdit){
+          const idx=arr.findIndex(b=>billFingerprint(b)===editingTarget.fp||(editingTarget.id&&b.id===editingTarget.id));
+          if(idx<0)throw new Error('找不到要編輯的帳目，可能已被刪除');
+          arr[idx]=newBill;
+        }else arr.push(newBill);
+        return arr;
+      });
+    }catch(e){return writeFail(e);}
     ui.cancelEdit();showToast(isEdit?'✅ 帳目已更新':'✅ 記帳成功');
     const tripTitle=state.title||currentRoomName,payerList=Object.keys(payers).join('、');
-    if(isEdit)lineNotify(`✏️ [${tripTitle}]\n「${desc}」已更新為 ${amt} ${state.tripCurrency}`);
-    else lineNotify(`${selectedCat} [${tripTitle}]\n${payerList} 記了一筆\n「${desc}」${amt} ${state.tripCurrency}\n分攤：${splitBetween.join('、')}`);
+    const amtTxt=currency===base?`${fmt(amt,base)} ${base}`:`${fmt(amt,currency)} ${currency}（≈ ${fmt(newBill.baseAmount,base)} ${base}，匯率 ${rate}）`;
+    if(isEdit)lineNotify(`✏️ [${tripTitle}]\n「${desc}」已更新為 ${amtTxt}`);
+    else lineNotify(`${selectedCat} [${tripTitle}]\n${payerList} 記了一筆\n「${desc}」${amtTxt}\n分攤：${splitBetween.join('、')}`);
   },
-  deleteBill:(idx)=>{
-    const state=roomData.trips[currentTripId],bill=state.bills[idx];
-    if(confirm(`刪除「${bill.desc}」？`)){state.bills.splice(idx,1);
-      db.ref(`${DATA_ROOT}/${roomKey}/trips/${currentTripId}/bills`).set(state.bills);
-      showToast('🗑️ 已刪除');lineNotify(`🗑️ [${state.title||currentRoomName}]\n刪除了「${bill.desc}」${bill.amount} ${state.tripCurrency}`);}
+  deleteBill:async(idx)=>{
+    const state=roomData.trips[currentTripId],bills=normalizeBills(state.bills),bill=bills[idx];if(!bill)return;
+    if(!confirm(`刪除「${bill.desc}」？`))return;
+    const fp=billFingerprint(bill);
+    try{await mutateBills(arr=>arr.filter(b=>billFingerprint(b)!==fp));}
+    catch(e){return writeFail(e);}
+    showToast('🗑️ 已刪除');
+    lineNotify(`🗑️ [${state.title||currentRoomName}]\n刪除了「${bill.desc}」${fmt(bill.amount,bill.currency||state.tripCurrency)} ${bill.currency||state.tripCurrency||''}`);
   },
-  addMember:()=>{
+  addMember:async()=>{
     const n=document.getElementById('newMemberName').value.trim();if(!n)return;
     const members=roomData.trips[currentTripId].members||[];
     if(members.includes(n))return showToast('旅伴已存在！');
-    members.push(n);roomData.trips[currentTripId].members=members;
-    db.ref(`${DATA_ROOT}/${roomKey}/trips/${currentTripId}/members`).set(members);
+    try{
+      await tripRef().child('members').transaction(cur=>{const arr=Array.isArray(cur)?cur.slice():[];if(!arr.includes(n))arr.push(n);return arr;});
+    }catch(e){return writeFail(e);}
     document.getElementById('newMemberName').value='';
     lineNotify(`👤 [${roomData.trips[currentTripId].title||currentRoomName}]\n${n} 加入了旅程！`);
   },
-  createNewTrip:()=>{
+  removeMember:async(idx)=>{
+    const members=roomData.trips[currentTripId].members||[],n=members[idx];if(!n)return;
+    if(!confirm(`移除 ${n}？他過去的帳目仍會列入結算。`))return;
+    try{
+      await tripRef().child('members').transaction(cur=>{const arr=Array.isArray(cur)?cur.slice():[];const i=arr.indexOf(n);if(i>=0)arr.splice(i,1);return arr;});
+    }catch(e){return writeFail(e);}
+  },
+  createNewTrip:async()=>{
     const name=document.getElementById('newTripNameInput').value.trim();if(!name)return showToast('請輸入旅程名稱');
     const newId="trip_"+Date.now();if(!roomData.archives)roomData.archives={};
     roomData.archives[newId]=name;
-    roomData.trips[newId]={title:name,members:roomData.trips[currentTripId]?.members||[],bills:[],notice:"",tripCurrency:selCur};
-    roomData.currentTripId=newId;
-    db.ref(`${DATA_ROOT}/${roomKey}`).update({archives:roomData.archives,trips:roomData.trips,currentTripId:newId}).then(()=>{
-      document.getElementById('trip-modal').classList.remove('open');
-      lineNotify(`🌟 [${currentRoomName}]\n新旅程「${name}」開始了！幣別：${selCur}`);});
+    roomData.trips[newId]={title:name,members:(roomData.trips[currentTripId]?.members||[]).slice(),bills:[],notice:"",tripCurrency:selCur};
+    roomData.currentTripId=newId;splitInitialized=false;
+    try{
+      await db.ref(`${DATA_ROOT}/${roomKey}`).update({archives:roomData.archives,trips:roomData.trips,currentTripId:newId});
+    }catch(e){return writeFail(e);}
+    document.getElementById('trip-modal').classList.remove('open');
+    lineNotify(`🌟 [${currentRoomName}]\n新旅程「${name}」開始了！結算幣別：${curLabel(selCur)}`);
   },
-  partialSettle:(from,to,amt)=>{
-    if(!confirm(`確認「${from}」支付 ${amt} 給「${to}」？`))return;
-    const state=roomData.trips[currentTripId];
-    const sb={desc:`✅ 結清: ${from}➔${to}`,amount:0,note:'系統結清',category:'✅',categoryLabel:'結清',payers:{[from]:amt},splitBetween:[to],time:new Date().toLocaleString('zh-TW')};
-    if(!state.bills)state.bills=[];state.bills.push(sb);
-    db.ref(`${DATA_ROOT}/${roomKey}/trips/${currentTripId}/bills`).set(state.bills);
-    showToast('💰 結清成功');lineNotify(`💰 [${state.title||currentRoomName}]\n${from} 已還 ${amt} ${state.tripCurrency} 給 ${to} ✅`);
+  partialSettle:async(from,to,amt)=>{
+    const state=roomData.trips[currentTripId],base=state.tripCurrency||'TWD';
+    amt=round2(amt);
+    if(!confirm(`確認「${from}」支付 ${fmt(amt,base)} ${base} 給「${to}」？`))return;
+    const sb={id:'s'+Date.now()+'-'+Math.random().toString(36).slice(2,8),type:'settle',
+      desc:`✅ 結清: ${from}➔${to}`,amount:amt,currency:base,rate:1,baseAmount:amt,
+      note:'系統結清',category:'✅',categoryLabel:'結清',payers:{[from]:amt},splitBetween:[to],
+      time:new Date().toLocaleString('zh-TW'),ts:Date.now()};
+    try{await mutateBills(arr=>{arr.push(sb);return arr;});}
+    catch(e){return writeFail(e);}
+    showToast('💰 結清成功，債務已更新');
+    lineNotify(`💰 [${state.title||currentRoomName}]\n${from} 已還 ${fmt(amt,base)} ${base} 給 ${to} ✅`);
+    const fresh=roomData.trips[currentTripId];if(fresh)ui.calcSettlement(fresh);
   },
-  deleteGlobalRoom:(k)=>{if(confirm("確定刪除？資料永久消失！"))db.ref(`${DATA_ROOT}/${k}`).remove();},
-  addCurrency:()=>{const c=document.getElementById('newCurInput').value.trim().toUpperCase();if(c&&!roomData.config.currencies.includes(c)){roomData.config.currencies.push(c);api.saveRoomConfig();document.getElementById('newCurInput').value='';}},
-  deleteCurrency:(c)=>{roomData.config.currencies=roomData.config.currencies.filter(x=>x!==c);api.saveRoomConfig();},
+  deleteGlobalRoom:async(i)=>{
+    const k=roomKeys[i];if(!k)return;
+    if(!confirm(`確定刪除「${decodeKey(k)}」？資料永久消失！`))return;
+    try{await db.ref(`${DATA_ROOT}/${k}`).remove();await fetchRoomKeys();showToast('已刪除');}
+    catch(e){writeFail(e);}
+  },
+  addCurrency:async()=>{
+    const c=document.getElementById('newCurInput').value.trim().toUpperCase();
+    if(!/^[A-Z]{3}$/.test(c))return showToast('⚠️ 幣別請輸入 3 個英文字母，如 KRW');
+    if(!roomData.config)roomData.config={currencies:[]};
+    if(!Array.isArray(roomData.config.currencies))roomData.config.currencies=[];
+    if(roomData.config.currencies.includes(c))return showToast('這個幣別已存在');
+    roomData.config.currencies.push(c);
+    await api.saveRoomConfig();
+    document.getElementById('newCurInput').value='';
+  },
+  deleteCurrency:async(i)=>{
+    const list=roomData.config?.currencies||[],c=list[i];if(!c)return;
+    const base=roomData.trips[currentTripId]?.tripCurrency;
+    if(c===base)return showToast('⚠️ 不能刪除目前旅程的結算幣別');
+    roomData.config.currencies=list.filter(x=>x!==c);
+    await api.saveRoomConfig();
+  },
   testLineNotify:async()=>{
     showToast('🔔 測試通知發送中…');
     const ok=await lineNotify(`🔔 [${currentRoomName||'travel-split'}] LINE 通知測試 ${new Date().toLocaleString('zh-TW')}`);
     if(ok)showToast('✅ Worker 已接受，請確認 LINE 群組有收到',5000);
   },
-  settleAll:()=>{if(confirm("清空所有帳目？不可復原！")){db.ref(`${DATA_ROOT}/${roomKey}/trips/${currentTripId}/bills`).set([]);lineNotify(`🏁 [${roomData.trips[currentTripId]?.title||currentRoomName}]\n旅程帳目已全部結清！`);}}
+  // 整趟全部結清：依結算方案一次寫入所有還款紀錄，帳目保留、不刪除
+  settleAll:async()=>{
+    const state=roomData.trips[currentTripId];if(!state)return;
+    const {transfers,base}=computeBalances(state);
+    if(!transfers.length)return showToast('✨ 帳目已平衡，沒有人欠錢');
+    const lines=transfers.map(t=>`${t.from} → ${t.to}：${fmt(t.amt,base)} ${base}`).join('\n');
+    if(!confirm(`全部結清將寫入以下還款紀錄（帳目不會被刪除）：\n\n${lines}\n\n確定？`))return;
+    const records=transfers.map((t,i)=>({id:'s'+Date.now()+'-'+i,type:'settle',
+      desc:`✅ 結清: ${t.from}➔${t.to}`,amount:t.amt,currency:base,rate:1,baseAmount:t.amt,
+      note:'整趟結清',category:'✅',categoryLabel:'結清',payers:{[t.from]:t.amt},splitBetween:[t.to],
+      time:new Date().toLocaleString('zh-TW'),ts:Date.now()}));
+    try{await mutateBills(arr=>arr.concat(records));}
+    catch(e){return writeFail(e);}
+    showToast('🏁 全部結清完成');
+    lineNotify(`🏁 [${state.title||currentRoomName}]\n旅程帳目已全部結清！\n${lines}`);
+    const fresh=roomData.trips[currentTripId];if(fresh)ui.calcSettlement(fresh);
+  }
 };
 
 function enterUI(){document.getElementById('login-overlay').style.display='none';document.getElementById('main-content').style.display='block';}
 function togglePayerMode(){isMultiPayer=!isMultiPayer;document.getElementById('singlePayerArea').style.display=isMultiPayer?'none':'block';document.getElementById('multiPayerArea').style.display=isMultiPayer?'grid':'none';}
 
+// 匯率：自動抓參考匯率填入，可手動修改（實際刷卡/換匯匯率為準）
+async function onBillCurrencyChange(){
+  const state=roomData.trips[currentTripId];const base=state?.tripCurrency||'TWD';
+  const cur=document.getElementById('billCurrency').value;
+  const rateEl=document.getElementById('billRate'),hint=document.getElementById('rateHint');
+  if(cur===base){rateEl.value=1;rateEl.disabled=true;hint.innerText=`結算幣別 ${base}，不需換算`;updateConverted();return;}
+  rateEl.disabled=false;
+  const cacheKey=cur+'->'+base;
+  if(rateCache[cacheKey]){rateEl.value=rateCache[cacheKey];hint.innerText=`1 ${cur} = ${rateCache[cacheKey]} ${base}（參考匯率，可修改）`;updateConverted();return;}
+  hint.innerText='匯率查詢中…';
+  try{
+    const res=await fetch(`https://open.er-api.com/v6/latest/${cur}`);
+    const data=await res.json();
+    const r=data?.rates?.[base];
+    if(!(r>0))throw new Error('no rate');
+    rateCache[cacheKey]=Number(r.toPrecision(6));
+    if(document.getElementById('billCurrency').value===cur){
+      rateEl.value=rateCache[cacheKey];
+      hint.innerText=`1 ${cur} = ${rateCache[cacheKey]} ${base}（參考匯率，可修改）`;
+    }
+  }catch(e){hint.innerText=`查不到匯率，請手動輸入 1 ${cur} = ? ${base}`;}
+  updateConverted();
+}
+function updateConverted(){
+  const state=roomData.trips[currentTripId];const base=state?.tripCurrency||'TWD';
+  const cur=document.getElementById('billCurrency')?.value||base;
+  const amt=parseFloat(document.getElementById('billAmount')?.value);
+  const rate=cur===base?1:parseFloat(document.getElementById('billRate')?.value);
+  const el=document.getElementById('convertedHint');if(!el)return;
+  el.innerText=(amt>0&&rate>0&&cur!==base)?`≈ ${fmt(round2(amt*rate),base)} ${base}`:'';
+}
+
 const ui={
+  pickRoom:i=>{
+    const name=decodeKey(roomKeys[i]);
+    document.getElementById('roomNameInput').value=name;
+    api.checkRoom();
+    document.getElementById('roomPassInput').focus();
+  },
   render:(state)=>{
     isRendering=true;
-    const m=state.members||[],bills=state.bills||[],cur=state.tripCurrency||"TWD";
+    const m=state.members||[],bills=normalizeBills(state.bills),base=state.tripCurrency||"TWD";
+    const summary=computeBalances(state);
 
-    // 公布欄
-    const titleEl=document.getElementById('tripTitle');if(titleEl)titleEl.value=state.title||"";
-    const noticeEl=document.getElementById('noticeContent');if(noticeEl)noticeEl.value=state.notice||"";
-    const badge=document.getElementById('tripCurBadge');if(badge)badge.innerText=cur;
+    // 公布欄：正在打字時不要被遠端同步蓋掉
+    const titleEl=document.getElementById('tripTitle');
+    if(titleEl&&document.activeElement!==titleEl)titleEl.value=state.title||"";
+    const noticeEl=document.getElementById('noticeContent');
+    if(noticeEl&&document.activeElement!==noticeEl)noticeEl.value=state.notice||"";
+    const badge=document.getElementById('tripCurBadge');if(badge)badge.innerText=`結算幣別 ${curLabel(base)}`;
 
-    // 記帳頁
-    document.getElementById('billPayerSelect').innerHTML=m.map(n=>`<option value="${n}">${n}</option>`).join('');
-    document.getElementById('multiPayerArea').innerHTML=m.map(n=>`<div style="background:#f0f8ff;padding:8px;border-radius:10px;"><small style="font-weight:700;color:var(--ocean);">${n}</small><input type="number" class="multi-payer-input" data-name="${n}" placeholder="金額" inputmode="decimal" style="margin:4px 0 0;padding:7px;"></div>`).join('');
-    document.getElementById('splitCheckboxes').innerHTML=m.map(n=>`<label class="tag-btn active" id="label-${n}" style="font-size:0.82rem;padding:6px 11px;"><input type="checkbox" name="splitMember" value="${n}" checked style="display:none;" onchange="document.getElementById('label-${n}').className=this.checked?'tag-btn active':'tag-btn'">${n}</label>`).join('');
-    document.getElementById('memberList').innerHTML=m.map((n,i)=>`<div class="tag-btn active" style="font-size:0.82rem;">${n}<span style="margin-left:5px;cursor:pointer;opacity:0.7;" onclick="if(confirm('移除 ${n}？')){roomData.trips[currentTripId].members.splice(${i},1);db.ref('${DATA_ROOT}/'+roomKey+'/trips/'+currentTripId+'/members').set(roomData.trips[currentTripId].members);}">×</span></div>`).join('');
+    // 記帳表單狀態保存：重繪後還原，避免別人記一筆就清掉你填一半的表單
+    const prevPayer=document.getElementById('billPayerSelect').value;
+    const prevSplit=splitInitialized?new Set(Array.from(document.querySelectorAll('input[name="splitMember"]:checked')).map(el=>el.value)):null;
+    const prevMulti={};document.querySelectorAll('.multi-payer-input').forEach(el=>{if(el.value)prevMulti[el.dataset.name]=el.value;});
+    const prevCur=document.getElementById('billCurrency').value;
+    const prevRate=document.getElementById('billRate').value;
+
+    document.getElementById('billPayerSelect').innerHTML=m.map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join('');
+    if(m.includes(prevPayer))document.getElementById('billPayerSelect').value=prevPayer;
+    document.getElementById('multiPayerArea').innerHTML=m.map(n=>`<div style="background:#f0f8ff;padding:8px;border-radius:10px;"><small style="font-weight:700;color:var(--ocean);">${esc(n)}</small><input type="number" class="multi-payer-input" data-name="${esc(n)}" placeholder="金額" inputmode="decimal" style="margin:4px 0 0;padding:7px;" value="${esc(prevMulti[n]||'')}"></div>`).join('');
+    document.getElementById('splitCheckboxes').innerHTML=m.map((n,i)=>{
+      const checked=!prevSplit||prevSplit.has(n);
+      return`<label class="tag-btn ${checked?'active':''}" id="split-label-${i}" style="font-size:0.82rem;padding:6px 11px;"><input type="checkbox" name="splitMember" value="${esc(n)}" ${checked?'checked':''} style="display:none;" onchange="document.getElementById('split-label-${i}').className=this.checked?'tag-btn active':'tag-btn'">${esc(n)}</label>`;
+    }).join('');
+    if(m.length)splitInitialized=true;
+    document.getElementById('memberList').innerHTML=m.map((n,i)=>`<div class="tag-btn active" style="font-size:0.82rem;">${esc(n)}<span style="margin-left:5px;cursor:pointer;opacity:0.7;" onclick="api.removeMember(${i})">×</span></div>`).join('');
+
+    // 幣別選單：結算幣別排第一，其餘用房間設定＋常用幣別
+    const curOptions=[...new Set([base,...(roomData.config?.currencies||[]),...DEFAULT_CURRENCIES])];
+    const curSel=document.getElementById('billCurrency');
+    curSel.innerHTML=curOptions.map(c=>`<option value="${esc(c)}">${esc(curLabel(c))}</option>`).join('');
+    curSel.value=curOptions.includes(prevCur)&&prevCur?prevCur:base;
+    const rateEl=document.getElementById('billRate');
+    if(curSel.value===base){rateEl.value=1;rateEl.disabled=true;}
+    else{rateEl.disabled=false;if(prevRate)rateEl.value=prevRate;}
+    updateConverted();
+
+    // 明細上方摘要
+    const spendBills=bills.filter(b=>!isSettleBill(b));
+    const byCurTxt=Object.entries(summary.byCurrency).map(([c,v])=>`${fmt(v,c)} ${c}`).join('＋');
+    document.getElementById('historySummary').innerHTML=spendBills.length?
+      `<div class="card" style="padding:14px 18px;"><div style="display:flex;justify-content:space-between;align-items:center;"><span style="font-size:0.85rem;font-weight:700;color:var(--ocean);">🧾 共 ${spendBills.length} 筆</span><span style="font-size:1.15rem;font-weight:900;color:var(--ocean-deep);">${fmt(summary.totalSpend,base)} ${base}</span></div>${byCurTxt&&Object.keys(summary.byCurrency).length>1?`<div style="font-size:0.75rem;color:var(--text-light);margin-top:4px;">原始幣別：${esc(byCurTxt)}</div>`:''}</div>`:'';
 
     // 明細
     let histHTML="",lastDate="";
     bills.slice().reverse().forEach((b,i)=>{
       const realIdx=bills.length-1-i;
       const tp=(b.time||"").split(' '),dPart=tp[0]||"未知",tPart=tp.slice(1).join(' ');
-      const isSettle=b.amount===0;
-      if(dPart!==lastDate){histHTML+=`<div class="date-divider"><span>🗓️ ${dPart}</span></div>`;lastDate=dPart;}
-      histHTML+=`<div class="bill-card ${isSettle?'is-settle':''}">
+      const settle=isSettleBill(b);
+      const cur=b.currency||base;
+      const baseAmt=billBaseAmount(b);
+      if(dPart!==lastDate){histHTML+=`<div class="date-divider"><span>🗓️ ${esc(dPart)}</span></div>`;lastDate=dPart;}
+      histHTML+=`<div class="bill-card ${settle?'is-settle':''}">
         <div class="bill-header">
-          <span class="bill-cat-icon">${b.category||'🍜'}</span>
-          <div class="bill-title">${b.desc}</div>
-          ${isSettle?'':`<div class="bill-amount">${b.amount.toFixed(0)} <small style="font-size:0.68rem;">${cur}</small></div>`}
+          <span class="bill-cat-icon">${esc(b.category||'🍜')}</span>
+          <div class="bill-title">${esc(b.desc)}</div>
+          <div class="bill-amount">${fmt(settle?baseAmt:b.amount,cur)} <small style="font-size:0.68rem;">${esc(cur)}</small>${!settle&&cur!==base?`<div style="font-size:0.68rem;color:var(--text-light);font-weight:700;">≈ ${fmt(baseAmt,base)} ${base}</div>`:''}</div>
         </div>
-        <div class="bill-meta"><span>🕒 ${tPart}</span>${b.note?`<span>💬 ${b.note}</span>`:''}</div>
+        <div class="bill-meta"><span>🕒 ${esc(tPart)}</span>${b.note?`<span>💬 ${esc(b.note)}</span>`:''}${!settle&&cur!==base?`<span>匯率 ${esc(b.rate)}</span>`:''}</div>
         <div class="bill-tags">
-          ${Object.keys(b.payers||{}).map(p=>`<span class="pill pill-payer">💳 ${p}</span>`).join('')}
-          ${b.splitBetween.map(s=>`<span class="pill pill-split">👥 ${s}</span>`).join('')}
+          ${Object.entries(b.payers||{}).map(([p,v])=>`<span class="pill pill-payer">💳 ${esc(p)}${Object.keys(b.payers).length>1?' '+fmt(v,cur):''}</span>`).join('')}
+          ${(b.splitBetween||[]).map(s=>`<span class="pill pill-split">👥 ${esc(s)}</span>`).join('')}
         </div>
-        ${isSettle?'':`<div class="bill-actions"><button class="btn-edit" onclick="ui.editBill(${realIdx})">✏️ 編輯</button><button class="btn-del" onclick="api.deleteBill(${realIdx})">🗑️ 刪除</button></div>`}
+        ${settle?'':`<div class="bill-actions"><button class="btn-edit" onclick="ui.editBill(${realIdx})">✏️ 編輯</button><button class="btn-del" onclick="api.deleteBill(${realIdx})">🗑️ 刪除</button></div>`}
       </div>`;
     });
     document.getElementById('historyList').innerHTML=histHTML||`<div class="empty-state"><div class="empty-icon">🌊</div><div>還沒有任何記錄</div><div style="font-size:0.8rem;margin-top:6px;opacity:0.6;">開始記下旅途中的每一筆花費吧！</div></div>`;
 
     // 旅程清單
-    document.getElementById('archiveList').innerHTML=Object.keys(roomData.archives||{}).map(id=>`<div style="display:flex;justify-content:space-between;align-items:center;padding:10px 12px;background:${id===currentTripId?'rgba(33,150,243,0.08)':'#f8fbff'};border-radius:12px;margin-bottom:8px;border:1.5px solid ${id===currentTripId?'var(--ocean)':'transparent'};"><span style="font-size:0.85rem;flex:1;font-weight:${id===currentTripId?'700':'400'};color:${id===currentTripId?'var(--ocean-deep)':'var(--text)'};">${id===currentTripId?'▶ ':''} ${roomData.archives[id]}</span>${id!==currentTripId?`<button onclick="roomData.currentTripId='${id}';db.ref('${DATA_ROOT}/'+roomKey+'/currentTripId').set('${id}')" style="background:var(--ocean);color:white;border:none;border-radius:8px;padding:5px 12px;font-size:0.75rem;cursor:pointer;font-family:'Noto Sans TC',sans-serif;font-weight:700;">切換</button>`:`<span style="font-size:0.72rem;color:var(--ocean);font-weight:700;">使用中</span>`}</div>`).join('');
+    document.getElementById('archiveList').innerHTML=Object.keys(roomData.archives||{}).map(id=>`<div style="display:flex;justify-content:space-between;align-items:center;padding:10px 12px;background:${id===currentTripId?'rgba(33,150,243,0.08)':'#f8fbff'};border-radius:12px;margin-bottom:8px;border:1.5px solid ${id===currentTripId?'var(--ocean)':'transparent'};"><span style="font-size:0.85rem;flex:1;font-weight:${id===currentTripId?'700':'400'};color:${id===currentTripId?'var(--ocean-deep)':'var(--text)'};">${id===currentTripId?'▶ ':''} ${esc(roomData.archives[id])}</span>${id!==currentTripId?`<button data-trip="${esc(id)}" onclick="ui.switchTrip(this.dataset.trip)" style="background:var(--ocean);color:white;border:none;border-radius:8px;padding:5px 12px;font-size:0.75rem;cursor:pointer;font-family:'Noto Sans TC',sans-serif;font-weight:700;">切換</button>`:`<span style="font-size:0.72rem;color:var(--ocean);font-weight:700;">使用中</span>`}</div>`).join('');
 
-    document.getElementById('globalSystemList').innerHTML=Object.keys(allRooms).map(k=>{let d="?";try{d=decodeURIComponent(atob(k));}catch(e){}return`<div style="display:flex;justify-content:space-between;padding:10px;border-bottom:1px solid var(--border);align-items:center;"><strong>${d}</strong><button onclick="api.deleteGlobalRoom('${k}')" style="color:var(--danger);border:1px solid var(--danger);background:none;border-radius:6px;padding:3px 10px;cursor:pointer;font-size:0.75rem;">刪除</button></div>`;}).join('');
+    renderGlobalList();
     const fmap={editRoomPass:roomData.pass,editRoomHint:roomData.hint,editAdminPass:roomData.adminPass};
-    Object.entries(fmap).forEach(([id,val])=>{const el=document.getElementById(id);if(el)el.value=val||"";});
-    document.getElementById('curLabelArea').innerHTML=(roomData.config?.currencies||[]).map(c=>`<div class="tag-btn active" style="font-size:0.8rem;">${c} <span style="cursor:pointer;margin-left:4px;" onclick="api.deleteCurrency('${c}')">×</span></div>`).join('');
+    Object.entries(fmap).forEach(([id,val])=>{const el=document.getElementById(id);if(el&&document.activeElement!==el)el.value=val||"";});
+    document.getElementById('curLabelArea').innerHTML=(roomData.config?.currencies||[]).map((c,i)=>`<div class="tag-btn active" style="font-size:0.8rem;">${esc(curLabel(c))} <span style="cursor:pointer;margin-left:4px;" onclick="api.deleteCurrency(${i})">×</span></div>`).join('');
     setTimeout(()=>{isRendering=false;},100);
   },
 
+  switchTrip:async id=>{
+    splitInitialized=false;ui.cancelEdit();
+    try{await db.ref(`${DATA_ROOT}/${roomKey}/currentTripId`).set(id);}
+    catch(e){writeFail(e);}
+  },
+
   editBill:(idx)=>{
-    const b=roomData.trips[currentTripId].bills[idx];editingIdx=idx;
-    document.getElementById('billDesc').value=b.desc;document.getElementById('billAmount').value=b.amount;document.getElementById('billNote').value=b.note||"";
+    const state=roomData.trips[currentTripId];
+    const b=normalizeBills(state.bills)[idx];if(!b)return;
+    editingTarget={id:b.id||null,fp:billFingerprint(b),time:b.time,ts:b.ts};
+    document.getElementById('billDesc').value=b.desc;
+    document.getElementById('billAmount').value=b.amount;
+    document.getElementById('billNote').value=b.note||"";
+    const base=state.tripCurrency||'TWD';
+    document.getElementById('billCurrency').value=b.currency||base;
+    const rateEl=document.getElementById('billRate');
+    rateEl.value=b.rate||1;rateEl.disabled=(b.currency||base)===base;
+    document.getElementById('rateHint').innerText=(b.currency||base)===base?`結算幣別 ${base}，不需換算`:`1 ${b.currency} = ${b.rate} ${base}（可修改）`;
+    updateConverted();
     selectedCat=b.category||"🍜";selectedCatLabel=b.categoryLabel||"餐飲";
     document.querySelectorAll('.cat-icon-btn').forEach(el=>el.classList.toggle('active',el.dataset.cat===selectedCat));
-    document.querySelectorAll('input[name="splitMember"]').forEach(c=>{c.checked=b.splitBetween.includes(c.value);const l=document.getElementById(`label-${c.value}`);if(l)l.className=c.checked?'tag-btn active':'tag-btn';});
-    if(Object.keys(b.payers).length>1){if(!isMultiPayer)togglePayerMode();document.querySelectorAll('.multi-payer-input').forEach(el=>el.value=b.payers[el.dataset.name]||"");}
-    else{if(isMultiPayer)togglePayerMode();document.getElementById('billPayerSelect').value=Object.keys(b.payers)[0];}
+    document.querySelectorAll('input[name="splitMember"]').forEach((c,i)=>{c.checked=(b.splitBetween||[]).includes(c.value);const l=document.getElementById(`split-label-${i}`);if(l)l.className=c.checked?'tag-btn active':'tag-btn';});
+    if(Object.keys(b.payers||{}).length>1){if(!isMultiPayer)togglePayerMode();document.querySelectorAll('.multi-payer-input').forEach(el=>el.value=b.payers[el.dataset.name]||"");}
+    else{if(isMultiPayer)togglePayerMode();document.getElementById('billPayerSelect').value=Object.keys(b.payers||{})[0]||"";}
     document.getElementById('addBillTitle').innerText="✏️ 編輯帳目";document.getElementById('submitBillBtn').innerText="更新帳目 ➔";document.getElementById('cancelEditBtn').style.display="block";
     ui.switchPage('add',document.getElementById('nav-add'));
   },
 
   cancelEdit:()=>{
-    editingIdx=null;['billDesc','billAmount','billNote'].forEach(id=>document.getElementById(id).value="");
+    editingTarget=null;['billDesc','billAmount','billNote'].forEach(id=>document.getElementById(id).value="");
+    const base=roomData.trips[currentTripId]?.tripCurrency||'TWD';
+    const curSel=document.getElementById('billCurrency');if(curSel)curSel.value=base;
+    const rateEl=document.getElementById('billRate');if(rateEl){rateEl.value=1;rateEl.disabled=true;}
+    const hint=document.getElementById('rateHint');if(hint)hint.innerText=`結算幣別 ${base}，不需換算`;
+    updateConverted();
     document.getElementById('addBillTitle').innerText="✍️ 記一筆花費";document.getElementById('submitBillBtn').innerText="確認記帳 📥";document.getElementById('cancelEditBtn').style.display="none";
     selectedCat="🍜";selectedCatLabel="餐飲";document.querySelectorAll('.cat-icon-btn').forEach((el,i)=>el.classList.toggle('active',i===0));
   },
 
-  toggleAllSplit:(status)=>{document.querySelectorAll('input[name="splitMember"]').forEach(c=>{c.checked=status;const l=document.getElementById(`label-${c.value}`);if(l)l.className=status?'tag-btn active':'tag-btn';});},
+  toggleAllSplit:(status)=>{document.querySelectorAll('input[name="splitMember"]').forEach((c,i)=>{c.checked=status;const l=document.getElementById(`split-label-${i}`);if(l)l.className=status?'tag-btn active':'tag-btn';});},
   togglePanel:(id)=>{const p=document.getElementById(id);p.style.display=p.style.display==='block'?'none':'block';},
   openNewTripModal:()=>{document.getElementById('trip-modal').classList.add('open');api.checkRoom();},
 
   calcSettlement:(state)=>{
-    const members=state.members||[],bills=state.bills||[],cur=state.tripCurrency||"TWD";
-    const paid={},shouldPay={};members.forEach(m=>{paid[m]=0;shouldPay[m]=0;});
-    bills.forEach(b=>{if(b.amount>0){Object.entries(b.payers).forEach(([p,a])=>{if(paid[p]!==undefined)paid[p]+=a;});const share=b.amount/b.splitBetween.length;b.splitBetween.forEach(m=>{if(shouldPay[m]!==undefined)shouldPay[m]+=share;});}});
-    const breakdown=members.map(m=>({m,paid:paid[m],shouldPay:shouldPay[m],diff:paid[m]-shouldPay[m]}));
-    document.getElementById('personBreakdown').innerHTML=`<table class="settle-table"><thead><tr><th>旅伴</th><th>已付出</th><th>應付</th><th>差額</th></tr></thead><tbody>${breakdown.map(r=>`<tr><td><strong>${r.m}</strong></td><td>${r.paid.toFixed(0)} ${cur}</td><td>${r.shouldPay.toFixed(0)} ${cur}</td><td style="font-weight:700;color:${r.diff>0.1?'var(--success)':r.diff<-0.1?'var(--danger)':'var(--text-light)'};">${r.diff>0.1?'+':''}${r.diff.toFixed(0)} ${cur}</td></tr>`).join('')}</tbody></table><p style="font-size:0.72rem;color:var(--text-light);margin-top:8px;">+ 代表多付，- 代表需還錢</p>`;
+    const r=computeBalances(state),base=r.base;
+    lastTransfers=r.transfers;
+    const avg=r.members.length?r.totalSpend/r.members.length:0;
+    const unsettled=r.transfers.reduce((s,t)=>s+t.amt,0);
+    document.getElementById('settleSummary').innerHTML=
+      `<div style="display:flex;justify-content:space-between;text-align:center;">
+        <div style="flex:1;"><div style="font-size:0.72rem;color:var(--text-light);font-weight:700;">總花費</div><div style="font-size:1.1rem;font-weight:900;color:var(--ocean-deep);">${fmt(r.totalSpend,base)} ${base}</div></div>
+        <div style="flex:1;"><div style="font-size:0.72rem;color:var(--text-light);font-weight:700;">每人平均</div><div style="font-size:1.1rem;font-weight:900;color:var(--ocean-deep);">${fmt(avg,base)} ${base}</div></div>
+        <div style="flex:1;"><div style="font-size:0.72rem;color:var(--text-light);font-weight:700;">待結清</div><div style="font-size:1.1rem;font-weight:900;color:${unsettled>0.005?'var(--danger)':'var(--success)'};">${fmt(unsettled,base)} ${base}</div></div>
+      </div>${Object.keys(r.byCurrency).length>1?`<div style="font-size:0.75rem;color:var(--text-light);margin-top:8px;text-align:center;">原始幣別：${esc(Object.entries(r.byCurrency).map(([c,v])=>`${fmt(v,c)} ${c}`).join('＋'))}，已依各筆匯率換算為 ${base}</div>`:''}`;
 
-    const debtors=[],creditors=[];breakdown.forEach(({m,diff})=>{if(diff<-0.1)debtors.push({name:m,amt:-diff});else if(diff>0.1)creditors.push({name:m,amt:diff});});
-    let h="";const tempC=JSON.parse(JSON.stringify(creditors));
-    debtors.forEach(d=>{let rem=d.amt;tempC.forEach(c=>{if(rem>0.1&&c.amt>0.1){const pay=Math.min(rem,c.amt);h+=`<div class="settle-row"><div><b>${d.name}</b> <span style="color:var(--text-light);">→</span> <span style="color:var(--danger);font-weight:900;font-size:1rem;">${pay.toFixed(0)} ${cur}</span> <span style="color:var(--text-light);">→</span> <b>${c.name}</b></div><button onclick="ui.partialSettle('${d.name}','${c.name}',${pay.toFixed(0)})" style="background:var(--success);color:white;border:none;padding:6px 12px;border-radius:10px;font-size:0.75rem;cursor:pointer;font-family:'Noto Sans TC',sans-serif;font-weight:700;white-space:nowrap;margin-left:8px;">結清</button></div>`;rem-=pay;c.amt-=pay;}});});
-    document.getElementById('settlementResult').innerHTML=h||`<div class="empty-state"><div class="empty-icon">✨</div>帳目平衡，沒有人欠錢</div>`;
+    document.getElementById('personBreakdown').innerHTML=`<table class="settle-table"><thead><tr><th>旅伴</th><th>已付出</th><th>應付</th><th>差額</th></tr></thead><tbody>${r.breakdown.map(row=>`<tr><td><strong>${esc(row.m)}</strong>${row.removed?'<span style="font-size:0.65rem;color:var(--text-light);">（已移除）</span>':''}</td><td>${fmt(row.paid,base)}</td><td>${fmt(row.shouldPay,base)}</td><td style="font-weight:700;color:${row.diff>0.005?'var(--success)':row.diff<-0.005?'var(--danger)':'var(--text-light)'};">${fmtSigned(row.diff,base)}</td></tr>`).join('')}</tbody></table><p style="font-size:0.72rem;color:var(--text-light);margin-top:8px;">金額單位 ${base}。+ 代表多付（應收回），- 代表需還錢。結清還款已計入「已付出」。</p>`;
+
+    document.getElementById('settlementResult').innerHTML=r.transfers.length?
+      r.transfers.map((t,i)=>`<div class="settle-row"><div><b>${esc(t.from)}</b> <span style="color:var(--text-light);">→</span> <span style="color:var(--danger);font-weight:900;font-size:1rem;">${fmt(t.amt,base)} ${base}</span> <span style="color:var(--text-light);">→</span> <b>${esc(t.to)}</b></div><button onclick="ui.partialSettleIdx(${i})" style="background:var(--success);color:white;border:none;padding:6px 12px;border-radius:10px;font-size:0.75rem;cursor:pointer;font-family:'Noto Sans TC',sans-serif;font-weight:700;white-space:nowrap;margin-left:8px;">結清</button></div>`).join('')
+      +`<button class="btn btn-success" style="margin-top:10px;" onclick="api.settleAll()">🏁 全部結清（一次寫入 ${r.transfers.length} 筆還款）</button>`
+      :`<div class="empty-state"><div class="empty-icon">✨</div>帳目平衡，沒有人欠錢</div>`;
 
     if(myChart)myChart.destroy();
-    myChart=new Chart(document.getElementById('spendChart'),{type:'doughnut',data:{labels:members,datasets:[{data:members.map(m=>paid[m]),backgroundColor:['#2196f3','#26a69a','#42a5f5','#4dd0e1','#64b5f6','#80cbc4']}]},options:{plugins:{legend:{position:'bottom',labels:{font:{family:'Noto Sans TC'},color:'#1a3a5c'}}},responsive:true}});
+    myChart=new Chart(document.getElementById('spendChart'),{type:'doughnut',data:{labels:r.persons,datasets:[{data:r.persons.map(m=>round2(r.spendPaid[m])),backgroundColor:['#2196f3','#26a69a','#42a5f5','#4dd0e1','#64b5f6','#80cbc4','#90caf9','#a5d6a7']}]},options:{plugins:{legend:{position:'bottom',labels:{font:{family:'Noto Sans TC'},color:'#1a3a5c'}}},responsive:true}});
 
-    const dayMap={};bills.filter(b=>b.amount>0).forEach(b=>{const day=(b.time||"").split(' ')[0]||"未知";dayMap[day]=(dayMap[day]||0)+b.amount;});
-    const days=Object.keys(dayMap).sort();
+    const days=Object.keys(r.byDay).sort();
     if(dailyChart)dailyChart.destroy();
-    dailyChart=new Chart(document.getElementById('dailyChart'),{type:'bar',data:{labels:days,datasets:[{label:`每日花費(${cur})`,data:days.map(d=>dayMap[d]),backgroundColor:'rgba(33,150,243,0.65)',borderColor:'#1565c0',borderWidth:1.5,borderRadius:10}]},options:{plugins:{legend:{display:false}},scales:{y:{beginAtZero:true,ticks:{color:'#5c8ab0',font:{family:'Noto Sans TC'}}},x:{ticks:{color:'#5c8ab0',font:{family:'Noto Sans TC',size:10}}}},responsive:true}});
+    dailyChart=new Chart(document.getElementById('dailyChart'),{type:'bar',data:{labels:days,datasets:[{label:`每日花費(${base})`,data:days.map(d=>round2(r.byDay[d])),backgroundColor:'rgba(33,150,243,0.65)',borderColor:'#1565c0',borderWidth:1.5,borderRadius:10}]},options:{plugins:{legend:{display:false}},scales:{y:{beginAtZero:true,ticks:{color:'#5c8ab0',font:{family:'Noto Sans TC'}}},x:{ticks:{color:'#5c8ab0',font:{family:'Noto Sans TC',size:10}}}},responsive:true}});
   },
 
-  partialSettle:(from,to,amt)=>api.partialSettle(from,to,amt),
+  partialSettleIdx:i=>{const t=lastTransfers[i];if(t)api.partialSettle(t.from,t.to,t.amt);},
   switchPage:(p,el)=>{document.querySelectorAll('.page').forEach(pg=>pg.classList.remove('active'));document.getElementById('page-'+p).classList.add('active');document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('active'));el.classList.add('active');},
   settleClick:(el)=>{ui.switchPage('settle',el);const state=roomData.trips[currentTripId];if(state)ui.calcSettlement(state);},
-  accessAdmin:()=>{const p=document.getElementById('sysConfigPanel');if(p.style.display==='block'){p.style.display='none';return;}const input=prompt("管理密鑰：");if(input===(roomData.adminPass||"0625"))p.style.display='block';else if(input!==null)showToast('密碼錯誤');}
+  accessAdmin:()=>{
+    const p=document.getElementById('sysConfigPanel');
+    if(p.style.display==='block'){p.style.display='none';return;}
+    const input=prompt("管理密鑰：");
+    if(input!==null&&input===(roomData.adminPass||"")){p.style.display='block';fetchRoomKeys();}
+    else if(input!==null)showToast('密碼錯誤');
+  }
 };
+api.checkRoom();
 </script>
 </body>
 </html>
