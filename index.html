@@ -361,7 +361,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--ocean);b
       <button onclick="api.testLineNotify()" class="btn" style="padding:11px;">發送測試通知</button>
     </div>
     <button onclick="location.reload()" class="btn btn-gray" style="margin-top:6px;">🚪 退出空間</button>
-    <div class="footer-v">V87.1 🌊 Ocean Edition</div>
+    <div class="footer-v">V87.2 🌊 Ocean Edition</div>
   </div>
 
 </div>
@@ -401,7 +401,7 @@ const ZERO_DECIMAL=new Set(['JPY','KRW','VND','IDR','TWD']);
 const curLabel=c=>CURRENCY_NAMES[c]?`${c} ${CURRENCY_NAMES[c]}`:c;
 const round2=n=>Math.round((Number(n)+Number.EPSILON)*100)/100;
 function fmt(n,cur){const v=Number(n)||0;return v.toLocaleString('zh-TW',{minimumFractionDigits:0,maximumFractionDigits:ZERO_DECIMAL.has(cur)?0:2});}
-function fmtSigned(n,cur){const v=Number(n)||0;return (v>0.005?'+':'')+fmt(v,cur);}
+function fmtSigned(n,cur){let v=Number(n)||0;if(Math.abs(v)<=0.005)v=0;return (v>0.005?'+':'')+fmt(v,cur);}
 
 // ---------- 安全跳脫：所有使用者輸入進 innerHTML 前都先過這裡 ----------
 const esc=s=>String(s??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
@@ -477,8 +477,8 @@ function computeBalances(state){
   const persons=members.slice();
   const ensure=n=>{if(n&&!persons.includes(n))persons.push(n);};
   bills.forEach(b=>{Object.keys(b.payers||{}).forEach(ensure);(b.splitBetween||[]).forEach(ensure);});
-  const paid={},shouldPay={},spendPaid={};
-  persons.forEach(p=>{paid[p]=0;shouldPay[p]=0;spendPaid[p]=0;});
+  const paid={},shouldPay={},spendPaid={},spendShouldPay={};
+  persons.forEach(p=>{paid[p]=0;shouldPay[p]=0;spendPaid[p]=0;spendShouldPay[p]=0;});
   let totalSpend=0;const byCurrency={},byDay={};
   bills.forEach(b=>{
     const baseAmt=billBaseAmount(b);
@@ -488,14 +488,14 @@ function computeBalances(state){
     // 代付總額與帳目金額有小數誤差時，按比例縮放到帳目金額，確保帳平
     const factor=payerTotal>0?baseAmt/payerTotal:0;
     payerEntries.forEach(([p,v])=>{paid[p]+= (Number(v)||0)*factor;if(!isSettleBill(b))spendPaid[p]+=(Number(v)||0)*factor;});
-    if(split.length){const share=baseAmt/split.length;split.forEach(m=>{shouldPay[m]+=share;});}
+    if(split.length){const share=baseAmt/split.length;split.forEach(m=>{shouldPay[m]+=share;if(!isSettleBill(b))spendShouldPay[m]+=share;});}
     if(!isSettleBill(b)){
       totalSpend+=baseAmt;
       const c=b.currency||base;byCurrency[c]=(byCurrency[c]||0)+(Number(b.amount)||0);
       const day=(b.time||'').split(' ')[0]||'未知';byDay[day]=(byDay[day]||0)+baseAmt;
     }
   });
-  const breakdown=persons.map(m=>({m,paid:paid[m],shouldPay:shouldPay[m],diff:paid[m]-shouldPay[m],removed:!members.includes(m)}));
+  const breakdown=persons.map(m=>({m,paid:paid[m],shouldPay:shouldPay[m],spendPaid:spendPaid[m],spendShouldPay:spendShouldPay[m],diff:paid[m]-shouldPay[m],removed:!members.includes(m)}));
   // 貪婪配對：欠最多的人先還給被欠最多的人，轉帳筆數最少
   const debtors=breakdown.filter(r=>r.diff<-0.005).map(r=>({name:r.m,amt:-r.diff})).sort((a,b)=>b.amt-a.amt);
   const creditors=breakdown.filter(r=>r.diff>0.005).map(r=>({name:r.m,amt:r.diff})).sort((a,b)=>b.amt-a.amt);
@@ -946,7 +946,7 @@ const ui={
         <div style="flex:1;"><div style="font-size:0.72rem;color:var(--text-light);font-weight:700;">待結清</div><div style="font-size:1.1rem;font-weight:900;color:${unsettled>0.005?'var(--danger)':'var(--success)'};">${fmt(unsettled,base)} ${base}</div></div>
       </div>${Object.keys(r.byCurrency).length>1?`<div style="font-size:0.75rem;color:var(--text-light);margin-top:8px;text-align:center;">原始幣別：${esc(Object.entries(r.byCurrency).map(([c,v])=>`${fmt(v,c)} ${c}`).join('＋'))}，已依各筆匯率換算為 ${base}</div>`:''}`;
 
-    document.getElementById('personBreakdown').innerHTML=`<table class="settle-table"><thead><tr><th>旅伴</th><th>已付出</th><th>應付</th><th>差額</th></tr></thead><tbody>${r.breakdown.map(row=>`<tr><td><strong>${esc(row.m)}</strong>${row.removed?'<span style="font-size:0.65rem;color:var(--text-light);">（已移除）</span>':''}</td><td>${fmt(row.paid,base)}</td><td>${fmt(row.shouldPay,base)}</td><td style="font-weight:700;color:${row.diff>0.005?'var(--success)':row.diff<-0.005?'var(--danger)':'var(--text-light)'};">${fmtSigned(row.diff,base)}</td></tr>`).join('')}</tbody></table><p style="font-size:0.72rem;color:var(--text-light);margin-top:8px;">金額單位 ${base}。+ 代表多付（應收回），- 代表需還錢。結清還款已計入「已付出」。</p>`;
+    document.getElementById('personBreakdown').innerHTML=`<table class="settle-table"><thead><tr><th>旅伴</th><th>實際已付</th><th>應付</th><th>結清後差額</th></tr></thead><tbody>${r.breakdown.map(row=>`<tr><td><strong>${esc(row.m)}</strong>${row.removed?'<span style="font-size:0.65rem;color:var(--text-light);">（已移除）</span>':''}</td><td>${fmt(row.spendPaid,base)}</td><td>${fmt(row.spendShouldPay,base)}</td><td style="font-weight:700;color:${row.diff>0.005?'var(--success)':row.diff<-0.005?'var(--danger)':'var(--text-light)'};">${fmtSigned(row.diff,base)}</td></tr>`).join('')}</tbody></table><p style="font-size:0.72rem;color:var(--text-light);margin-top:8px;">金額單位 ${base}。「實際已付／應付」只算消費，不含結清還款；「結清後差額」已扣除還款，0 代表已結清，+ 代表應收回，- 代表需還錢。</p>`;
 
     document.getElementById('settlementResult').innerHTML=r.transfers.length?
       r.transfers.map((t,i)=>`<div class="settle-row"><div><b>${esc(t.from)}</b> <span style="color:var(--text-light);">→</span> <span style="color:var(--danger);font-weight:900;font-size:1rem;">${fmt(t.amt,base)} ${base}</span> <span style="color:var(--text-light);">→</span> <b>${esc(t.to)}</b></div><button onclick="ui.partialSettleIdx(${i})" style="background:var(--success);color:white;border:none;padding:6px 12px;border-radius:10px;font-size:0.75rem;cursor:pointer;font-family:'Noto Sans TC',sans-serif;font-weight:700;white-space:nowrap;margin-left:8px;">結清</button></div>`).join('')
